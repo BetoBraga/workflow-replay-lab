@@ -30,6 +30,10 @@ Two separate processes start from the same test barrier, submit different delive
 
 For an already-written revision, valid evidence with the same page and exact span is a duplicate, even with a new delivery ID. Valid evidence with a changed page or span returns a conflict and leaves the original row unchanged. The integration should not acknowledge that conflict as a successful retry. An invalid event with no prior write still goes to review.
 
+Use `deliverWithDecision(event)` if a caller needs a log-safe decision. The JSON object has only `version` (currently 1), `outcome`, and `reason`. Review distinguishes `unreadable` from `insufficient_evidence`. A prior write with invalid evidence is still a duplicate for compatibility, but carries `prior_write_unverified_evidence`, not `exact_evidence`. Successful first writes use `first_write`; conflicts use `evidence_changed`. The object includes no IDs, revision, page, quoted text, or timestamps. `deliver(event)` still returns just the outcome string.
+
+This is an exportable decision, not a persisted audit log. It is returned only when the call completes; a process that exits after commit does not emit a decision for that attempt. Do not log the input event or raw ledger rows to obtain this trace.
+
 This tests a local database and process exit, not power loss, a network filesystem, or a Microsoft tenant. It does not add a persistent review queue or change the published browser exercise.
 
 ## Adapt the exercise to Copilot Studio or Power Automate

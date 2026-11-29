@@ -122,3 +122,31 @@ test('a retry with changed valid evidence is a conflict and never overwrites the
     db.close();
   }
 });
+
+
+test('structured replay decisions are exportable without document or event content', t => {
+  const db = openLedger(database(t));
+  const event = {
+    documentId: 'synthetic-private-doc', revision: 1, eventId: 'synthetic-private-event',
+    evidence: { page: 73, span: 'synthetic-private-quote' },
+  };
+  const missing = { ...event, evidence: { ...event.evidence, span: '   ' } };
+  const trace = (outcome, reason) => ({ version: 1, outcome, reason });
+  try {
+    assert.deepEqual(db.deliverWithDecision(missing), trace('review', 'insufficient_evidence'));
+    assert.deepEqual(db.deliverWithDecision({ ...event, parseStatus: 'unreadable' }),
+      trace('review', 'unreadable'));
+    assert.equal(db.records().length, 0);
+    assert.deepEqual(db.deliverWithDecision(event), trace('registered', 'first_write'));
+    assert.deepEqual(db.deliverWithDecision({ ...event, eventId: 'different-delivery' }),
+      trace('duplicate', 'exact_evidence'));
+    assert.deepEqual(db.deliverWithDecision(missing),
+      trace('duplicate', 'prior_write_unverified_evidence'));
+    const conflict = db.deliverWithDecision({ ...event, evidence: { ...event.evidence, page: 74 } });
+    assert.deepEqual(JSON.parse(JSON.stringify(conflict)), trace('conflict', 'evidence_changed'));
+    assert.equal(db.records().length, 1);
+    assert.equal(db.records()[0].page, 73);
+  } finally {
+    db.close();
+  }
+});
